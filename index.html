@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Minimalist Notepad</title>
+  <style>
+    :root {
+      /* Default theme: Midnight */
+      --bg: #0b1220;
+      --fg: #e6edf3;
+      --muted: #0f172a;
+      --border: #1e293b;
+      --accent: #60a5fa;
+      --bar-h: 56px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    .header {
+      position: sticky; top: 0; z-index: 10;
+      height: var(--bar-h); display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; background: color-mix(in oklab, var(--muted) 92%, black 8%);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+    }
+    .title { font-weight: 600; letter-spacing: .2px; opacity: .9; }
+
+    .palette { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+    .swatch {
+      width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--border);
+      cursor: pointer; flex: 0 0 auto; outline: none;
+    }
+    .swatch[aria-checked="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    #note {
+      display: block; width: 100%;
+      height: calc(100dvh - var(--bar-h));
+      background: transparent; color: var(--fg);
+      border: none; outline: none; resize: none;
+      padding: 20px clamp(16px, 3vw, 28px);
+      font: 16px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      caret-color: var(--accent);
+    }
+    #note::placeholder { color: color-mix(in oklab, var(--fg) 40%, transparent); }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="title">Notepad</div>
+    <div class="palette" role="tablist" aria-label="Dark themes"></div>
+  </header>
+
+  <!-- Wrapped by default -->
+  <textarea id="note" wrap="soft" placeholder="Start typing…"></textarea>
+
+  <script>
+    (() => {
+      const elNote = document.getElementById('note');
+      const elPalette = document.querySelector('.palette');
+
+      const SAVE_KEY = 'minimal-notepad:text';
+      const THEME_KEY = 'minimal-notepad:theme';
+
+      const THEMES = [
+        { id: 'oled',      name: 'OLED',      vars: { bg:'#000000', fg:'#eaeaea', muted:'#121212', border:'#262626', accent:'#3b82f6' } },
+        { id: 'noir',      name: 'Noir',      vars: { bg:'#111214', fg:'#e6e6e6', muted:'#1a1b1e', border:'#2a2b2e', accent:'#8b5cf6' } },
+        { id: 'midnight',  name: 'Midnight',  vars: { bg:'#0b1220', fg:'#e6edf3', muted:'#0f172a', border:'#1e293b', accent:'#60a5fa' } },
+        { id: 'dracula',   name: 'Dracula',   vars: { bg:'#1e1f28', fg:'#f8f8f2', muted:'#282a36', border:'#3a3c4e', accent:'#bd93f9' } },
+        { id: 'forest',    name: 'Forest',    vars: { bg:'#0b1f17', fg:'#dce7e2', muted:'#0f2a21', border:'#1d3b30', accent:'#34d399' } },
+        { id: 'solar',     name: 'Solarized', vars: { bg:'#002b36', fg:'#93a1a1', muted:'#073642', border:'#0a4652', accent:'#268bd2' } },
+        { id: 'aubergine', name: 'Aubergine', vars: { bg:'#1b1425', fg:'#f5eafa', muted:'#251b31', border:'#3a294b', accent:'#e879f9' } },
+      ];
+
+      function applyTheme(id) {
+        const theme = THEMES.find(t => t.id === id) || THEMES[2]; // default: midnight
+        const root = document.documentElement;
+        for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty('--' + k, v);
+        document.querySelectorAll('.swatch').forEach(b => b.setAttribute('aria-checked', String(b.dataset.id === theme.id)));
+        localStorage.setItem(THEME_KEY, theme.id);
+      }
+
+      function makeSwatches() {
+        THEMES.forEach(t => {
+          const b = document.createElement('button');
+          b.className = 'swatch';
+          b.type = 'button';
+          b.title = t.name;
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-checked', 'false');
+          b.dataset.id = t.id;
+          // two-tone preview (bg + accent)
+          b.style.background = `linear-gradient(135deg, ${t.vars.bg} 60%, ${t.vars.accent} 60%)`;
+          b.addEventListener('click', () => applyTheme(t.id));
+          elPalette.appendChild(b);
+        });
+      }
+
+      function load() {
+        // restore text
+        const saved = localStorage.getItem(SAVE_KEY);
+        if (saved !== null) elNote.value = saved;
+        // build palette + restore theme
+        makeSwatches();
+        const themeId = localStorage.getItem(THEME_KEY) || 'midnight';
+        applyTheme(themeId);
+      }
+
+      // Auto-save on input (debounced)
+      let t;
+      elNote.addEventListener('input', () => {
+        clearTimeout(t);
+        t = setTimeout(() => localStorage.setItem(SAVE_KEY, elNote.value), 200);
+      });
+
+      // Optional: Save on Cmd/Ctrl+S
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          localStorage.setItem(SAVE_KEY, elNote.value);
+        }
+      });
+
+      // Keep height aligned with viewport on mobile UI changes
+      const ro = new ResizeObserver(() => {
+        elNote.style.height = `calc(100dvh - var(--bar-h))`;
+      });
+      ro.observe(document.body);
+
+      load();
+    })();
+  </script>
+</body>
+</html>
